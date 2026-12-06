@@ -1,11 +1,11 @@
-# MSFS_AutoFPS v0.5.6.0
+# MSFS_AutoFPS v0.5.7.0
 
 ## Notice
 My future development efforts on this app are mainly limited to maintenance, resilience improvements and streamlining of existing functionality only. I do add new functionality at times, mainly from my existing wishlist. I occasionally accept user requests for new functionality, however these will only be accepted if I judge it to be a great idea and it is technically achievable, useful to the majority of users, consistent with AutoFPS's existing design philosophy, with negligible, or preferably no, UI impact, and if I have the available time to do it.
 
 ## Licence
 - Versions released before 8 November 2026, up to and including v0.5.5.0, were released under the MIT Licence (with an exception for the app icon image and associated files, and a requirement to attribute previous authors) and remain under it.
-- Versions released on or after 8 November 2026 are released under the MSFS_AutoFPS Licence in [LICENSE.txt](LICENSE.txt). In short: free personal use, no redistribution of the app or derivative works without my written permission, no decompiling or reverse engineering, credit to the original author where permission is given, and the app name and icon are not licensed. This is source-available, not open source. Please read the full terms.
+- Versions released on or after 8 November 2026 are released under the MSFS_AutoFPS Licence in [LICENSE.txt](LICENSE.txt). In short: free personal use, no redistribution of the app or derivative works without my written permission, no decompiling or reverse engineering, credit to the original author where permission is given, and the app name and icon are not licensed. The source code is not published and this is not open source. Please read the full terms.
 - This app builds on earlier work by other authors, credited in the Summary below. Their original licences continue to apply to their parts.
 - The only official source of this app is [github.com/ResetXPDR/MSFS_AutoFPS](https://github.com/ResetXPDR/MSFS_AutoFPS). Copies, forks or rebuilds published elsewhere, including any rebuilt from decompiled binaries, are not made, endorsed or supported by me. Please download only from the official [Releases](https://github.com/ResetXPDR/MSFS_AutoFPS/releases/latest) page.
 
@@ -40,6 +40,9 @@ Now fully compatible with MSFS 2020 and 2024 in a single application, AutoFPS im
 
 - Automatic TLOD adjustment to achieve and maintain a target FPS or follow an altitude schedule.
 - Advanced FPS smoothing (FPS+) to filter out brief rendering spikes and dips.
+- Native GPU load and VRAM monitoring, so GPU-Z is no longer needed on NVIDIA and AMD cards.
+- MSFS's own frame, CPU thread and GPU times shown in the Live Values rows, with the headroom left in each frame.
+- Cap FPS (MSFS 2024), an override of MSFS's Max Frame Rate with separate 2D and VR caps, and Auto+, which uses MSFS's headroom to hold or trim TLOD with a Fixed Target FPS.
 - A single page main window, with a Tuning box (Expert) that has minus and plus steppers for its number settings and for Target FPS.
 - In-Game Toolbar Widget with Overview, Flight and Tuning tabs (the same steppers), real-time telemetry, camera-based auto-hiding and cockpit controls, plus a small diagnostic web page (`http://localhost:54321`).
 - Dynamic graphics mode architecture supporting native rendering, VR, native Frame Generation, and external mods (MSM, VectorXR, OFXR, Lossless Scaling) with dual-layer VR conflict protection.
@@ -132,8 +135,9 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
 - **Top Max TLOD:** 250% of baseline for VFR (capped at 400), 200% for IFR (capped at 400).
 - **Ground OLOD:** Capped at 200 (VFR runs at 150% of baseline up to 200; IFR runs at 100%).
 - **Night Optimisation:** Automatically uses `TLOD÷2` at night (capped at 200) to shed distant scenery workload in the dark. By default, night starts at about the end of civil twilight.
-- **MSFS 2020 Specifics:** Decreases cloud quality if performance cannot be recovered at Base Min TLOD or if GPU load exceeds 98% (when GPU-Z is running).
-- **MSFS 2024 Specifics:** Engages automated settings reduction under marginal conditions and supports VRAM+ overflow mitigation when GPU-Z is active.
+- **MSFS 2020 Specifics:** Decreases cloud quality if performance cannot be recovered at Base Min TLOD or if GPU load exceeds 98% (when GPU load can be read).
+- **MSFS 2024 Specifics:** Engages automated settings reduction under marginal conditions and supports VRAM+ overflow mitigation.
+- **Spike Protection:** On, temporarily reducing TLOD while periodic frame time spikes are detected (see [Periodic Spike Protection](#periodic-spike-protection--rtss)).
 
 *Note: Do not manually change graphics settings in the MSFS menu while in an active flight with AutoFPS running, as the app will overwrite them or restore original values when the session ends.*
 
@@ -157,6 +161,7 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
   - Double-clicking the title bar switches between the full window and a compact view showing only Connection Status and Live Values.
   - The **Flight** header collapses its third row (On top, Dark, Log+), and the **Tuning** header collapses that box to its sub-tab buttons. Both choices are remembered.
   - The Updates box shows for 30 seconds after the app starts and after a flight ends (and while an update is waiting for you), then goes away. Restart the app to see it again.
+  - **Live Values rows (Expert):** GPU, Frame, Load and Spike chips in the Live Values header each add a row of extra values (see [Reading the Display](#reading-the-display-colours-and-symbols)). Non-Expert users see the GPU row only.
 - **Right-Click Context Menu:**
   - Right-clicking anywhere on the window provides instant access to **Hide/Show Title Bar**, **Minimise**, **Close to Tray** (if selected during installation), and **Exit** (exits immediately without prompts).
 - **Streamlined Close Confirmation:**
@@ -166,13 +171,14 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
   - **Flight Type:** VFR or IFR in any mode, plus six additional user profiles in Expert mode, and **Monitor only** in any mode, which stops AutoFPS changing any sim settings (see [Monitor Only](#monitor-only)).
   - **Target FPS:** The most important setting in the app (range 10–500, fractional values of 0.5 supported). Set it to the FPS you want after any frame generation has been applied. The `–` and `+` buttons either side of the box step it by 1, then by 5 and 10 if held.
   - **Target FPS option (Manual, Auto, Fixed):** How the Target FPS is applied (see [Graphics Modes & Frame Generation](#graphics-modes--frame-generation)). The choice is saved separately for each graphics mode in each profile.
+  - **Cap FPS, Sync Cap and Auto+ (MSFS 2024):** Cap FPS at the end of the Target FPS line overrides MSFS's Max Frame Rate with a 2D or VR cap, Sync Cap makes the cap follow a Fixed Target FPS, and Auto+ uses MSFS's headroom to manage TLOD (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
   - **On Top:** Lets the app overlay your MSFS session, with MSFS keeping the focus. Useful for adjusting settings and watching the result as the flight progresses, and for single monitor users with frame generation, who then see the true FG FPS the app is reading.
   - **Dark Mode:** Toggles between the default Light theme and a native Dark theme.
   - **Log+ and Warnings (Expert):** Log+ turns on the diagnostic logging (see [Log+](#log-diagnostic-mode--performance-logging)). **Warnings** turns off the orange Target FPS advice and cap warning on the status line. It needs two clicks to turn off, the first shows "Confirm?".
   - **Reset button:** Resets TLOD, Clouds, Auto Target FPS and graphics mode detection to their initial state, which is useful to restart the TLOD Extra seek if conditions change a lot. In Expert mode, outside a flight session, it restores the active flight profile to defaults after confirmation. Press **ALT-R** while the app has the focus, so it can be assigned as a VR-friendly voice command with an app like VoiceAttack.
   - **20>24 / 24>20 button:** If the Sim Version shows in red and is not the MSFS version you want to configure before starting it, click this button to switch to that version.
 - **Tuning Box (Expert):**
-  - Has TLOD, OLOD, Reduce and VRAM+ sub-tabs. Reduce only shows when there is something to show, and VRAM+ only while GPU-Z is running.
+  - Has TLOD, OLOD, Reduce and VRAM+ sub-tabs. Reduce only shows when there is something to show, and VRAM+ only while VRAM can be read (natively or from GPU-Z).
   - While a number box has the focus, a stepper bar at the bottom of the box shows its name and step size. Use its `–` and `+` buttons or the Up and Down arrow keys, hold to repeat and accelerate. The buttons do not take the focus, so you can type, step and type again.
   - Steps are 5 for TLOD and OLOD values, 10 for Mtns Amt and Cloud Recovery TLOD, 50 for the TLOD and OLOD Base and Top altitudes, 100 for Mtns Alt, 0.1 for Spike Mult and 1 for the rest.
   - A stepper only gives values divisible by its step size and stops on the last whole step before a limit (for example, OLOD Top altitude with an OLOD Base of 100 ft stops at 150 ft). You can still type any value within the limits, and stepping from it moves to the next step in the direction you pressed (127 goes to 150 on `+`).
@@ -198,6 +204,13 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
 - Mouse over the **Reduce** value to see the additional reduction settings when auto reduction or VRAM+ is at Level 1 or greater.
 - The **Reduce** label shows `DynSet XX` or `Inactive` for only 15 seconds after a flight starts, a full reset, or MSFS dynamic settings being switched on or off (Expert), then returns to the normal cloud state unless settings reduction is active.
 
+**Live Values rows**
+- Shown in a flight only. Expert users choose them with the GPU, Frame, Load and Spike chips in the Live Values header, remembered separately for 2D and VR. Non-Expert users get the GPU row (GPU and VRAM only), and Monitor only shows all four.
+- **GPU:** GPU load, VRAM and GPU power (Pwr). With VRAM+ on, the VRAM figure is the one VRAM+ acts on, labelled **VRAM+** for the card total or **VBgt+** for MSFS's own VRAM budget, and coloured green while watching, orange while holding and red while reducing.
+- **Frame:** MSFS's frame time (FT) and its Main, Rdr (render), Mnp (manipulators) and UI thread times and GfxQ (Graphics Queue) time in ms, the same figures as MSFS's Dev Mode FPS overlay.
+- **Load:** **Limit** names whatever is taking the most of the frame, like MSFS's "Limited by": a CPU thread, GfxQ or GPU (the card's total load). **Hdrm** is the headroom left in the frame. It shows `n/a (ext cap)` while FPS sits on an FPS cap set outside MSFS (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
+- **Spike:** the spike detection and protection status and its source, plus the TLOD cap and recovery time while spike protection holds TLOD.
+
 **FPS display**
 - **FPS** shows the unfiltered raw FPS when a Fixed FPS is set or detected. **FPS+** shows the average FPS, filtered for spikes and dips, so brief changes (view changes, panning, scenery loading) do not cause unwanted setting changes.
 - The FPS value shows in **two alternating purple shades** while detailed FPS logging is running (Log+ mode). Click it again to cancel.
@@ -214,6 +227,8 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
 - A 🔒 next to the TLOD range means the delayed base TLOD reduction (`DelayLG`) is active and waiting for the landing gear.
 - A **lightning symbol** next to the FPS reading means periodic frame time spikes have been detected, and next to the TLOD range means spike protection is currently reducing TLOD.
 - When VRAM+ is reducing settings, the **Reduce** label changes to **VRAM+** in red, and the status line appends **HLD** (hold) or **RED** (reduction).
+- **A+ GATE**, **A+ RED**, **A+ HLD** or **A+ REL** after the TLOD range show what Auto+ is doing (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
+- The status line shows app state only. GPU load, power and VRAM are in the Live Values GPU row.
 - A **D** prefix on the TLOD and OLOD labels means MSFS dynamic settings is active and controls the LOD reductions.
 
 ---
@@ -228,7 +243,7 @@ The companion In-Game Toolbar Widget allows in-cockpit monitoring and adjustment
 - Web browser: Navigate to `http://localhost:54321/` in a browser on the PC running AutoFPS while it is running. This is a small diagnostic page that shows the link between AutoFPS and the in-game widget is available. It has no controls, so change settings in the AutoFPS window or the in-game widget. The web server only accepts requests addressed to localhost / 127.0.0.1.
 
 ### Key Widget Features
-- **Three Tabs:** **Overview** shows Connection Status, Live Values and a one line status. **Flight** has Mode, Target, the Target FPS stepper, Flight Type, Reset, Expert, Dark, Log+, Warnings and Auto-Hide. **Tuning** (Expert only) has the same TLOD, OLOD, Reduce and VRAM+ sub-tabs and stepper bar as the desktop app, so it always matches the app. Tap a number box, then step it. Warnings caused by a widget change show on the Tuning step bar and Overview status line.
+- **Three Tabs:** **Overview** shows Connection Status, Live Values (with the same rows and chips as the app) and a one line status. **Flight** has Mode, Target, the Target FPS stepper, the Cap button and stepper, Sync Cap and Auto+ (MSFS 2024), Flight Type, Reset, Expert, Dark, Log+, Warnings and Auto-Hide. **Tuning** (Expert only) has the same TLOD, OLOD, Reduce and VRAM+ sub-tabs and stepper bar as the desktop app, so it always matches the app. Tap a number box, then step it. Warnings caused by a widget change show on the Tuning step bar and Overview status line.
 - **Interactive Target FPS Controls:** Adjust Target FPS directly in the cockpit using responsive `–` and `+` stepper buttons (with accelerating hold), toggle modes (Manual, Auto, Fixed), and switch target graphics profiles.
 - **Camera-Based Auto-Hide:** Automatically conceals the in-game toolbar panel when leaving cockpit view to keep external views and screenshots uncluttered:
   - **Off:** Widget remains visible in all camera views.
@@ -236,9 +251,9 @@ The companion In-Game Toolbar Widget allows in-cockpit monitoring and adjustment
   - **All Ext:** Automatically hides across all external views (chase, drone, showcase, and exterior fixed cameras) with sub-150 ms SimVar response.
 - **Click-to-Toggle FPS Source:** Click the FPS source badge on the panel to toggle capture between MSFS and RTSS (read-only during active OFXR or VectorXR sessions).
 - **Show/Hide Hotkey:** The previous on-screen hotkey button has been replaced by the Auto-Hide dropdown. Any previously configured hotkeys continue to work in the background. To set, change, or clear a manual toggle hotkey, edit the `WidgetHotkey` key in `MSFS2020_AutoFPS.config` or `MSFS2024_AutoFPS.config` located in `%appdata%\MSFS_AutoFPS` (set to `"None"` to disable).
-- **Title & Dragging:** The widget has its own top row in place of a title bar, showing the AutoFPS and widget versions (for example `AutoFPS 0.5.6.0 / Widget 1.7.0`). Move the widget by dragging from any empty area. Text and elements dynamically scale when resized horizontally to prevent clipping in VR.
+- **Title & Dragging:** The widget has its own top row in place of a title bar, showing the AutoFPS and widget versions (for example `AutoFPS 0.5.7.0 / Widget 1.8.0`). Move the widget by dragging from any empty area. Text and elements dynamically scale when resized horizontally to prevent clipping in VR.
 - **Monitor Only Layout:** When the Flight Type is **Monitor only**, the widget hides Target FPS, Expert, Reset and the Tuning tab, and shows Log+ locked on and dimmed. Target FPS, mode, Target, Expert and Log+ changes made from the widget are ignored while in Monitor only.
-- **Web Page:** `http://localhost:54321/` is now a small diagnostic page (MSFS, SimConnect, Session, FPS, TLOD, OLOD and Status) with no controls.
+- **Web Page:** `http://localhost:54321/` is a small diagnostic page (MSFS, SimConnect, Session, FPS, TLOD, OLOD, Cap FPS, the Live Values rows and Status) with no controls.
 - **Flight Type List:** The list is rebuilt each time it is opened with the selected item scrolled into view, scrolls with the mouse wheel and has a wide scrollbar that can also be clicked or dragged.
 
 ---
@@ -252,6 +267,7 @@ AutoFPS incorporates a dynamic graphics mode architecture. Standard native modes
   - Use when your framerate is rigidly locked to an exact number (e.g. monitor refresh divisor, driver limiter, or Reflex lock).
   - Select **Fixed Target FPS** and match your lock.
   - Target FPS can be set between 0% and 5% below a detected cap without warning to accommodate standard G-Sync, FreeSync, and Reflex frame-rate limits. If set more than 5% below the cap, the app advises switching to Manual mode or raising the target to match.
+  - In MSFS 2024, Cap FPS with Sync Cap sets MSFS's own Max Frame Rate to match your Fixed Target FPS, which also keeps MSFS's load figures true (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
 - **NTE FPS (Not-To-Exceed Cap):**
   - Use when a ceiling cap exists but framerate still fluctuates below it.
   - Select **Manual Target FPS**.
@@ -348,7 +364,7 @@ Enabled via the `+` checkbox beside the Sim Version label. Directs thread affini
   - `PowerPlanEnabled` (default `true`): Toggles automatic power-plan switching.
 
 ### Simulator-Specific Features
-- **MSFS 2020 Cloud Quality Reduction:** Drops volumetric clouds by one level if target FPS cannot be achieved at Base Min TLOD or if GPU load exceeds 98% (with GPU-Z running).
+- **MSFS 2020 Cloud Quality Reduction:** Drops volumetric clouds by one level if target FPS cannot be achieved at Base Min TLOD or if GPU load exceeds 98% (when GPU load can be read).
 - **MSFS 2024 Auto Settings Reduction:** Progressively steps down non-LOD settings (shadows, trees, displacement maps, ray tracing) during sustained performance deficits when TLOD is already at its minimum, restoring them once headroom recovers.
 - **MSFS 2024 Auto Increase Clouds:** Boosts cloud quality by one level if TLOD Base Extra is active and substantial performance margin remains.
 - **MSFS 2024 Hybrid Dynamic Settings:** Allows AutoFPS to manage baseline LOD ranges while letting MSFS's internal dynamic settings engine handle micro-adjustments using native internal metrics.
@@ -357,40 +373,65 @@ Enabled via the `+` checkbox beside the Sim Version label. Directs thread affini
 
 ## Companion Apps & Advanced Features
 
-### GPU-Z Companion App & VRAM+ Protection
-MSFS 2024 and MSFS 2020 in DX12 mode are very demanding on VRAM. When VRAM overflows into much slower system RAM, performance can drop to single digit FPS and MSFS becomes more prone to CTDs. VRAM+ monitors usage via GPU-Z shared memory and proactively holds or sheds settings to prevent the overflow.
+### GPU Monitoring & VRAM+ Protection
+MSFS 2024 and MSFS 2020 in DX12 mode are very demanding on VRAM. When VRAM overflows into much slower system RAM, performance can drop to single digit FPS and MSFS becomes more prone to CTDs. VRAM+ monitors VRAM use and proactively holds or sheds settings to prevent the overflow.
 
-#### Setup
-1. Download and install [GPU-Z](https://www.techpowerup.com/download/techpowerup-gpu-z/).
-2. In GPU-Z settings: enable *Minimise on close*, *Load at Windows startup (minimised)*, *Minimise to system tray*, and *Refresh sensors while in background*.
-3. Make sure the card selected in the GPU-Z GPU dropdown is the GPU driving MSFS. GPU-Z shares the sensors of its selected card and AutoFPS cannot choose a different one.
-4. VRAM+ is on by default, including in Non-Expert mode, and only works while GPU-Z is running.
+#### GPU Monitoring
+- AutoFPS reads GPU load and VRAM itself from the card's driver (NVML on NVIDIA, ADLX on AMD) and Windows, so GPU-Z is not needed on NVIDIA and AMD cards. It reads the card MSFS uses, as named in MSFS's settings, and remembers it for the next start.
+- On Intel and other cards VRAM is read natively, but GPU load needs [GPU-Z](https://www.techpowerup.com/download/techpowerup-gpu-z/) running. GPU-Z is also the fallback if a native reading fails.
+- If you use GPU-Z: enable *Minimise on close*, *Load at Windows startup (minimised)*, *Minimise to system tray*, and *Refresh sensors while in background*, and make sure the card selected in its GPU dropdown is the one driving MSFS. If it is not, the status line shows `GPU-Z wrong card`.
+- `NativeGpuMonitorEnabled = false` in `MSFS_AutoFPS.config` turns native monitoring off and uses GPU-Z only.
+- VRAM+ is on by default, including in Non-Expert mode, and works whenever VRAM can be read.
 
 #### VRAM+ Option (Expert mode)
 - **MSFS 2020:** Enabling uses the LODs-only setting, providing up to a 50% reduction.
 - **MSFS 2024:** **Off** disables the feature. **Max** (default) uses the full settings reduction suite minus clouds. **Set** uses the shared auto settings reduction options, whether or not auto settings reduction is enabled.
 - Hover over the VRAM+ dropdown for a tooltip built from your live hold, reduce and recovery thresholds.
+- **VRAM+ tab (Expert, Tuning box):**
+  - **Recovery**, **Hold** and **Reduce** threshold boxes. Changing one pushes the others along to keep them in order, 1% apart. Recovery can go as low as 50% and Reduce up to 102% (100% with Total).
+  - **Use:** which VRAM reading VRAM+ acts on: **Either** (default, the higher of the two), **Total** (the card's total VRAM in use, including other apps) or **MSFS** (MSFS's own VRAM use against the budget Windows gives it, the same figure as MSFS's GPUMem overlay).
+  - **Bgt +:** shown with Either or MSFS, an offset (default 7%, 0 to 15) added to the thresholds for MSFS's budget reading, as MSFS's budget can run a little over 100% before it causes trouble. With the default thresholds the budget is held at 103% and reduced from 105%.
+  - Live status lines show the card's and MSFS's VRAM and what VRAM+ is doing.
 
 #### How it behaves
 - **Hold** (default 96% VRAM in use): TLOD is capped at its current value, even if favourable performance conditions exist. The limit symbol (⊤) shows beside TLOD in Live Values, with a tooltip.
 - **Reduce** (default 98%): settings are progressively reduced (LODs by up to 50%, other settings down by up to 2 levels) until VRAM falls back below the Hold threshold. The **Reduce** label changes to **VRAM+** in red, and the status line appends **HLD** or **RED**.
-- **Recovery** (default 93%, at least 5% below Reduce): settings progressively recover once VRAM has enough headroom, potentially back to their defaults.
+- **Recovery** (default 93%, below Hold): settings progressively recover once VRAM has enough headroom, potentially back to their defaults.
 - **Start Max:** is skipped when VRAM at session start is already above the recovery threshold, and cancelled if VRAM reaches the reduce threshold during the FPS settle. VRAM is monitored throughout the settle.
 - If VRAM+ keeps activating, reduce your TLOD settings and/or other MSFS graphics settings.
 
 #### Automation Thresholds
-The three thresholds are changed in `MSFS2020_AutoFPS.config` / `MSFS2024_AutoFPS.config` (in `%appdata%\MSFS_AutoFPS`) after running the app once following an update:
+The thresholds are set in the VRAM+ tab (Expert), or in `MSFS2020_AutoFPS.config` / `MSFS2024_AutoFPS.config` (in `%appdata%\MSFS_AutoFPS`) after running the app once following an update:
 - `VRAMOverflowHoldTLOD` (default `96`%): caps TLOD to its current value, preventing further upward seeking.
 - `VRAMOverflowReduceTLOD` (default `98`%): progressively invokes settings reduction (or reduces LODs by up to 50%) until memory pressure stabilises.
-- `VRAMOverflowSettingsRecovery` (default `93`%): must be at least 5% below the reduction threshold before settings are permitted to recover.
+- `VRAMOverflowSettingsRecovery` (default `93`%): must be below the Hold threshold, and VRAM must fall below it before settings are permitted to recover.
+- `VRAMPlusSource` (default `0`): the Use choice, 0 Either, 1 Total, 2 MSFS.
+- `VRAMBudgetOffset` (default `7`): the Bgt + offset for MSFS's budget reading.
 
 See *VRAM+ in full* in the Detailed Reference for every behaviour.
 
-### RTSS Companion App & Periodic Spike Protection
-RivaTuner Statistics Server ([RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/)) provides external frame timing metrics and enables detection of cyclic frame time stutter often encountered over dense photogrammetry.
+### Cap FPS & Auto+ (MSFS 2024)
+**Cap FPS** overrides MSFS's Max Frame Rate live, like AutoFPS's TLOD override, so MSFS's own setting is never changed:
+- Tick **Cap FPS** at the end of the Target FPS line. The line below shows the **2D Cap** or **VR Cap** (for the mode MSFS is in) with `–` and `+` buttons. The 2D Cap or VR Cap button turns that cap Off or back on.
+- Caps are set in FPS after frame generation, like Target FPS, and applied to MSFS as native frames at the current multiplier (for example a cap of 80 with 2X frame generation is 40 native frames). The box tooltip shows the native frames. Caps from 10 to 144 native frames are allowed (11 with FSR).
+- The first time it is ticked, both caps start from MSFS's own Max Frame Rate, so nothing changes until you change a cap. MSFS's own value is put back at the end of each flight, when Cap FPS is unticked and in Monitor only. A change made in the MSFS menu during a flight becomes MSFS's own value.
+- The caps can only be changed in a flight once the frame generation multiplier is known; before that the line reads "Caps depend on graphics mode: set in flight".
+- **Sync Cap** (with the Fixed Target FPS option) makes the cap follow your Target FPS, rounded up to the next value MSFS allows. Set separately for 2D and VR in each profile.
+- **External caps:** when the frame rate is held by something outside MSFS (RTSS, a driver cap, VSync or headset reprojection such as Virtual Desktop SSW), MSFS counts the waiting as CPU thread time, so a thread looks maxed out when there is headroom to spare. AutoFPS detects such a cap and shows the headroom as `n/a (ext cap)` while FPS sits on it. For true load figures, and for Auto+, cap FPS with Cap FPS at the same value instead.
 
-- Spike Protection requires RTSS to be installed and running.
-- It detects periodic frame time spikes (cadence of 0.3–1.8 seconds) matching photogrammetry reload stutters.
+**Auto+** (shown after Sync Cap with the Fixed Target FPS option, set separately for 2D and VR in each profile) acts while Cap FPS is on for the mode MSFS is in and MSFS's headroom is known:
+- **Headroom gate (A+ GATE):** no TLOD increase while the headroom averaged over 3 seconds is at or below 5%, or below 2.5% for 2 seconds in a row.
+- **Headroom reduction (A+ RED):** when headroom stays below 2.5% for 2 seconds, TLOD is trimmed ahead of an FPS dip, more the lower the headroom, never below TLOD Min.
+- **Thread spike hold (A+ HLD):** when a CPU thread jumps to 1.5 times its recent level and 60% of the frame time for 2 seconds in a row, TLOD changes are held for 10 seconds while headroom remains. A large FPS drop releases the reduction hold (A+ REL).
+- **Small dip hold:** a TLOD cut for a small FPS dip (up to 5% below the target, for up to 2 seconds) is held while there is 10% or more headroom, so TLOD does not slide down while FPS sits on a capped target.
+- `AutoPlusHeadroomMin` (default `5`) in `MSFS2024_AutoFPS.config` sets the headroom gate, and the reduction trigger at half of it.
+
+### Periodic Spike Protection & RTSS
+Spike protection detects cyclic frame time stutter often encountered over dense photogrammetry and temporarily reduces TLOD while it lasts.
+
+- It uses MSFS's own frame data, so RTSS is not needed. [RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) frame times are used only when MSFS's frame data is not available.
+- It is on in Non-Expert mode too, and can be turned off with **Spike Prot** in the Tuning box's TLOD tab (Expert). The Live Values Spike row shows its status.
+- It detects periodic frame time spikes (cadence of 0.3–1.8 seconds) matching photogrammetry reload stutters. A render thread spike must also reach 80% of the frame time to count, so harmless spikes that finish inside the frame at a cap are ignored.
 - When protection is active, AutoFPS applies temporary TLOD reductions, smoothly restoring values over time and distance once the spike train subsides.
 - Logging is streamlined to record events only when 4 or more spikes occur outside a 1.8-second cadence window, minimising log file growth.
 - `SpikeThresholdMultiplier` in `MSFS_AutoFPS.config` (default `2.0`) controls the multiple of the frame time median at which a spike is counted.
@@ -403,12 +444,15 @@ Choose **Monitor only** at the end of the Flight Type list (Expert or Non-Expert
 - The layout is simplified across the desktop app and widget. Log+ is forced on and locked while you are in Monitor only.
 - You can change TLOD, OLOD and cloud quality in the MSFS options at any time, in or out of a flight. The readings update immediately once you save, and nothing is restored or reapplied.
 - VR, sim rate and Night profile auto-switching are suspended.
+- All four Live Values rows are shown, and spike detection runs without acting so the Spike row shows it.
+- The MSFS Performance Optimiser's changes are removed while in Monitor only and its controls hidden, and Cap FPS puts back MSFS's own Max Frame Rate.
 
 ### Log+ Diagnostic Mode & Performance Logging
 Enable **Log+** in Expert mode to access advanced diagnostics:
 - **Detailed FPS Logging:** Click the live FPS readout during flight to record raw and averaged FPS to the log file every second for a defined duration (indicated by alternating purple text). Default duration is 30 seconds, changeable via `logFPSDetailsCountMax` in `MSFS_AutoFPS.config`.
 - **Camera State Logging:** Logs simulator camera transitions to help diagnose view-change stutters.
-- **System Metrics Logging:** Logs total CPU load, dominant core usage, MSFS process usage, GPU load, and VRAM pressure using exponentially weighted moving averages (EWMA).
+- **System Metrics Logging:** Logs MSFS's frame, CPU thread and GPU times with the load and headroom every second, plus GPU load, power and VRAM.
+- **Log Files:** Log+ always logs one file per flight session. `LogPerSession` (default `false`) in `MSFS_AutoFPS.config` does the same without Log+. `MaxLogsPerDay` (default `20`) limits the logs kept for any one day, and logs of the last 3 days are kept.
 - **Config File Parameters (`MSFS_AutoFPS.config`):**
   - `perfLogTopCoreCount` (default `2`): Number of busiest cores tracked.
   - `PerfLogBufferSize` (default `15`): Pre-breach and post-recovery sample buffer.
@@ -500,10 +544,10 @@ AutoFPS records your default settings when a flight begins and restores them whe
 4. In Expert mode, lower **FPS Sensitivity** to 2 or 3 to enforce smaller, gradual TLOD adjustments.
 
 #### What does VRAM+ do and why does it show the wrong GPU or not work?
-VRAM+ holds or reduces key settings when VRAM is about to overflow (see [GPU-Z Companion App & VRAM+ Protection](#gpu-z-companion-app--vram-protection)). It only works while GPU-Z is running. GPU-Z shares the sensors of the card selected in its own GPU dropdown, and AutoFPS cannot choose a different card, so on a system with more than one GPU select the card that drives MSFS in GPU-Z.
+VRAM+ holds or reduces key settings when VRAM is about to overflow (see [GPU Monitoring & VRAM+ Protection](#gpu-monitoring--vram-protection)). It works whenever VRAM can be read, natively on all cards or from GPU-Z. AutoFPS reads the card MSFS uses. If GPU-Z is in use, it shares the sensors of the card selected in its own GPU dropdown, so on a system with more than one GPU select the card that drives MSFS in GPU-Z.
 
-#### Why does RTSS framerate telemetry freeze?
-Switching between 2D Frame Generation and VR can latch the swapchain in shared memory. Clicking the FPS source icon on the app or widget toggles capture back to MSFS. Frozen data clears itself if the frame time starts changing again. If RTSS remains frozen, restarting RTSS or MSFS clears the shared memory handle. AutoFPS no longer restarts RTSS itself while frame generation is active, as that could crash MSFS. If you get false frozen warnings, set `RTSSFrozenDetectionDisabled = true` in `MSFS2020_AutoFPS.config` / `MSFS2024_AutoFPS.config` (restart the app), but a genuine freeze then goes unnoticed.
+#### RTSS data freezing: why does RTSS framerate telemetry freeze?
+Switching between 2D Frame Generation and VR, or a focus change with frame generation or OFXR, can latch the swapchain in shared memory. To fix it permanently, allow multiple swap chains for MSFS in RTSS: set `RestrictMultipleSwapChains = 0` under `[RendererDirect3D12]` in `FlightSimulator2024.exe.cfg` (or `FlightSimulator.exe.cfg` for MSFS 2020) in RTSS's `ProfileTemplates` folder, then restart RTSS. Until then, clicking the FPS source icon on the app or widget toggles capture back to MSFS. Frozen data clears itself if the frame time starts changing again. If RTSS remains frozen, restarting RTSS or MSFS clears the shared memory handle. AutoFPS no longer restarts RTSS itself while frame generation is active, as that could crash MSFS. If you get false frozen warnings, set `RTSSFrozenDetectionDisabled = true` in `MSFS2020_AutoFPS.config` / `MSFS2024_AutoFPS.config` (restart the app), but a genuine freeze then goes unnoticed.
 
 ---
 
@@ -693,7 +737,7 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
     - **Smart Deferred Updates:** If an update contains an In-Game Widget update while MSFS is running, the update is deferred automatically until MSFS closes. The Updates box indicates when an update is waiting.
     - **Verified Updates:** Before launching a downloaded installer, auto-update compares its SHA-256 with the digest GitHub publishes for the release asset (case ignored). An installer already in your Downloads folder is verified in place. On a mismatch it is deleted, downloaded again and verified again; if the release has no digest the update is refused and the file is left alone. Silent updates only write a failure to the log, otherwise an "Update Verification Failed" message is shown. Update downloads now time out instead of hanging.
     - App startup sequence ensures update check is completed before connecting to MSFS.
-  - VRAM+ - protects against VRAM overflow using GPU-Z. See the [GPU-Z & VRAM+](#gpu-z-companion-app--vram-protection) section and *VRAM+ in full* below.
+  - VRAM+ - protects against VRAM overflow using native GPU monitoring or GPU-Z. See the [GPU Monitoring & VRAM+](#gpu-monitoring--vram-protection) section and *VRAM+ in full* below.
   - Hybrid Dynamic Settings/AutoFPS-controlled Automation in Expert mode with MSFS 2024:
     - Uses MSFS dynamic settings, if enabled in MSFS, for auto-LOD reduction; otherwise it reverts to AutoFPS-controlled LOD reduction if active.
     - A one-time message will appear when the app is first launched with MSFS 2024, explaining how to enable and disable the feature.
@@ -715,7 +759,7 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
       - Displays a centred two-line status message showing detected Graphics Mode (NFR, FG, LSFG, MFG, MSM, FSR, OFXR, VXR or VR) and DX version (MSFS 2020 only), app pause, FPS settle, Mtns+, app priority mode and/or TLOD range as applicable.
       - The FPS settle timer runs for up to 30 seconds to allow FPS to settle between pausing/unpausing, auto target FPS calibration, TLOD Extra transitions and VR/OFXR/NFR/FG/LSFG mode transitions. This allows the FPS to stabilise before engaging automatic functions and should lead to much smaller TLOD changes when seeking the target FPS on such transitions.
       - App priority shows whether FPS or TLOD are the current automation priority. A + next to TLOD indicates that TLOD Extra has been activated and that a higher TLOD Base Min should be expected. 
-      - Bonus GPU load display if the optional [GPU-Z](https://www.techpowerup.com/download/techpowerup-gpu-z/) companion app is installed and detected running when starting any flight session. Note, the GPU-Z companion app is required to be running if the Decrease Cloud Quality option is selected in conjunction with the GPU Load activation method, as GPU-Z provides the necessary GPU load information to the app for this method to function.
+      - GPU load, power and VRAM are shown in the Live Values GPU row rather than the status line, from native GPU monitoring or GPU-Z. GPU load is needed if the Decrease Cloud Quality option is selected in conjunction with the GPU Load activation method; on Intel and other cards without native GPU load, that means GPU-Z running.
       - Auto pause will activate if in flight and either MSFS is in active pause or the MSFS settings menu is being accessed.
 
 </details>
@@ -730,14 +774,15 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
   - VRAM+ mitigates these potential overflow events by detecting an impending VRAM overflow and either holding or, if close enough, reducing key settings known to free up VRAM.
   - Settings reduce by up to 50% for LODs (no further for MSFS 2020) and down by 2 quality levels for other settings, but only as far as required to avert the VRAM overflow. When VRAM usage reduces to an acceptable level, these settings automatically increase again, potentially back to their default values if sufficient VRAM headroom exists.
 - Requirements
-  - Requires the [GPU-Z](https://www.techpowerup.com/download/techpowerup-gpu-z/) companion app to be installed and running. The feature is disabled if GPU-Z is not found running. If it is not running, a message suggesting you start it is displayed during the initial 30 second settle timer of each session.
-  - Recommended GPU-Z settings are to minimise on close, load at Windows startup (minimised), and minimise to the system tray on the General tab, and refresh sensors while GPU-Z is in the background on the Sensors tab.
-  - Ensure the GPU shown in the GPU-Z GPU dropdown list is the same as the GPU being used for MSFS. GPU-Z shares the sensors of its selected card and AutoFPS cannot choose another.
+  - Works whenever VRAM can be read: natively on all cards (NVML on NVIDIA, ADLX on AMD, the Windows graphics statistics otherwise), or from the [GPU-Z](https://www.techpowerup.com/download/techpowerup-gpu-z/) companion app as a fallback. If no VRAM reading is available, a message suggesting you start GPU-Z is displayed during the initial 30 second settle timer of each session.
+  - If you use GPU-Z, the recommended GPU-Z settings are to minimise on close, load at Windows startup (minimised), and minimise to the system tray on the General tab, and refresh sensors while GPU-Z is in the background on the Sensors tab.
+  - AutoFPS reads the GPU MSFS uses. With GPU-Z, ensure the GPU shown in the GPU-Z GPU dropdown list is the same as the GPU being used for MSFS, as GPU-Z shares the sensors of its selected card and AutoFPS cannot choose another.
 - Thresholds
-  - Three thresholds for VRAM usage, all changeable in `MSFS2020_AutoFPS.config` / `MSFS2024_AutoFPS.config` after running the app once after updating:
+  - Three thresholds for VRAM usage, all changeable in the VRAM+ tab (Expert) or in `MSFS2020_AutoFPS.config` / `MSFS2024_AutoFPS.config` after running the app once after updating. Changing one in the VRAM+ tab pushes the others along to keep them in order, 1% apart:
     - `VRAMOverflowHoldTLOD`, defaults to >= 96% VRAM in use and caps TLOD to its current value, even if favourable performance conditions exist.
     - `VRAMOverflowReduceTLOD`, defaults to >= 98% VRAM in use and progressively activates settings reduction until the Hold threshold is achieved.
-    - `VRAMOverflowSettingsRecovery`, must be at least 5% less than `VRAMOverflowReduceTLOD` (i.e. 93% by default) and allows settings to progressively increase with favourable performance conditions until the feature disengages.
+    - `VRAMOverflowSettingsRecovery`, must be below `VRAMOverflowHoldTLOD` (93% by default) and allows settings to progressively increase with favourable performance conditions until the feature disengages.
+  - Which reading the thresholds apply to is set by **Use** in the VRAM+ tab (`VRAMPlusSource`): Either (default, the higher of the two), Total (the card's total VRAM in use) or MSFS (MSFS's own VRAM use as a % of the budget Windows gives it). MSFS's budget reading has the **Bgt +** offset (`VRAMBudgetOffset`, default 7%) added to the thresholds, as it can run a little over 100% before it causes trouble, so with the defaults the budget is held at 103% and reduced from 105%. Use was set once to Either on upgrading to 0.5.7.0.
 - VRAM+ option (Expert mode only; enabled by default in either mode)
   - MSFS 2020: enabling uses the LODs-only setting, providing up to a 50% reduction.
   - MSFS 2024:
@@ -756,9 +801,10 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
   - TLOD Base Extra seeking is cancelled while VRAM+ limiting is active and may fully reset if severe.
 - Display
   - The "Reduce" sim value label changes to "VRAM+" and shows in red when VRAM settings reduction is active. The app status line appends HLD or RED to VRAM+ to indicate hold and reduction events respectively.
+  - The Live Values GPU row shows the figure VRAM+ acts on, labelled VRAM+ (card total) or VBgt+ (MSFS's budget), green while watching, orange while holding and red while reducing. The VRAM+ tab's status lines show both readings and what VRAM+ is doing.
   - The VRAM+ padlock beside TLOD in Live Values has been replaced by the limit symbol (⊤) already used when the sim's maximum TLOD is reached, as VRAM+ limits TLOD rather than locking it. The TLOD value has a tooltip explaining this while the symbol is shown.
 - Start Max
-  - Start Max is skipped when VRAM at session start is above the VRAM+ recovery threshold (VRAM+ users with GPU-Z running), so the profile starts at Base Min TLOD with the normal FPS settle. There is no change when VRAM+ is off or no GPU-Z reading is available.
+  - Start Max is skipped when VRAM at session start is above the VRAM+ recovery threshold (VRAM+ users with a VRAM reading), so the profile starts at Base Min TLOD with the normal FPS settle. There is no change when VRAM+ is off or no GPU-Z reading is available.
   - Start Max is cancelled automatically if VRAM reaches the VRAM+ reduce threshold while the FPS settle after it is still running. The Start Max extra is cleared and TLOD is dropped straight to Base Min.
   - VRAM is now monitored throughout the settle, where previously VRAM+ did not run during it and an overflow at the start could continue unchecked.
 - If you are continually experiencing VRAM+ activating, consider reducing your app TLOD settings and/or reducing other MSFS graphics settings.
@@ -887,12 +933,12 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
         - Night Mode - TLOD÷2 (capped at 200)
         - Auto OLOD - enabled and VFR 150% of your current MSFS OLOD setting (capped at 200), IFR 100% 
         - VRAM+ - enabled,
-          - Only functional if GPU-Z is running.
+          - Only functional when VRAM can be read (natively or from GPU-Z).
           - Imposes different auto settings reduction settings, namely Floor: off and Recovery: Ground with 5% VRAM reduction achieved. 
           - Can be disabled by temporarily checking Expert Options, selecting Off in the VRAM+ dropdown control, then unchecking Expert Options.
         - MSFS 2020 only 
           - Decrease Cloud Quality
-            - enabled by default and uses the GPU load activation method if GPU-Z is found to be running, otherwise the TLOD activation method is used.
+            - enabled by default and uses the GPU load activation method if GPU load can be read (natively or from GPU-Z), otherwise the TLOD activation method is used.
             - can be disabled by setting DecCloudQNonExpert to false in the app config file located in the app's root, NOT bin, directory.
             - GPU load activation method decreases cloud quality with greater than 98% GPU load and recovers with less than 80% GPU load.
             - TLOD activation method uses a Cloud Recovery TLOD 2/5 between TLOD Base Min and TLOD Top Max or + 50 over TLOD Base Min, whichever is lower. If excessive changing of cloud quality levels are detected, the app will automatically increase its calculated cloud recovery TLOD.
@@ -927,10 +973,11 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
       - Profiles on FPS Tolerance are switched to FPS Sensitivity automatically, with a message. Profiles on FPS Cap are converted automatically to FPS Sensitivity, also setting Fixed Target FPS for every graphics mode of the profile, with a message.
       - The FPS Cap TLOD Extra seek process, and the `TLOD+ Seek` and `FPSCap` status text, no longer exist. For locked frame rates use FPS Sensitivity with Fixed Target FPS.
   - Periodic Spike Detection/Protection:
-    - Requires RTSS to be running and configured to monitor frame time data. 
-    - Detection is auto enabled in Expert mode and disabled in Non-Expert mode.
+    - Uses MSFS's own frame data (render thread times), so RTSS is not needed. RTSS frame time data is used only when MSFS's frame data is not available.
+    - Detection is enabled in both Expert and Non-Expert mode, with protection on by default.
     - Detects periodic MSFS frame time spikes (4+ fresh spikes of same 0.3-1.8s cadence), which can occur with high TLOD and photogrammetry conditions and can cause stutters.
-    - Protection checkbox, enabled by default, is shown only in Expert mode and when RTSS is detected as running; otherwise the controls are removed entirely.
+    - A render thread spike must also reach 80% of the frame time to count, so harmless spikes that finish inside the frame at a cap with headroom are ignored.
+    - Protection checkbox, enabled by default, is shown only in Expert mode, when RTSS is running or MSFS's frame data is available. Turning it off in Expert also turns it off in Non-Expert mode.
     - Automatic TLOD reduction when protection is enabled and periodic frame time spikes are detected, helping reduce stutters in affected areas.
     - Automatic TLOD restoration when periodic frame time spikes are no longer detected, using a time‑delayed, continuously‑scaled recovery model driven by distance travelled, altitude above ground, and vertical trend for smooth, scenery‑aware restoration without abrupt jumps.
     - Lightning symbols show with the FPS reading and TLOD range in the status line when periodic frame time spikes are detected and when resultant TLOD reduction is active respectively.
@@ -960,7 +1007,7 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
     - When enabled, starts with maximum TLOD Extra instead of beginning at minimum and ramping upward.
     - Replaces the initial 30-second FPS timer with a normal settle event, reducing startup settle time at the cost of potentially incomplete initial stabilisation.
     - Due to the aggressive nature of this feature, initial performance may be sub-optimal and the final achievable TLOD Extra may be lower than when the feature is disabled.
-    - Start Max is skipped when VRAM at session start is above the VRAM+ recovery threshold (VRAM+ users with GPU-Z running), so the profile starts at Base Min TLOD with the normal FPS settle. A log line records it, and there is no change when VRAM+ is off or no GPU-Z reading is available.
+    - Start Max is skipped when VRAM at session start is above the VRAM+ recovery threshold (VRAM+ users with a VRAM reading), so the profile starts at Base Min TLOD with the normal FPS settle. A log line records it, and there is no change when VRAM+ is off or no GPU-Z reading is available.
     - Start Max is cancelled automatically if VRAM reaches the VRAM+ reduce threshold while the FPS settle after it is still running. The Start Max extra is cleared and TLOD is dropped straight to Base Min, with a log line. VRAM is now monitored throughout the settle.
   - TLOD Top
     - FPS Sensitivity mode:
@@ -1012,8 +1059,8 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
           - Ideally set to 50 TLOD or more above TLOD Base Min to provide a TLOD buffer to minimise the chance that cloud quality will constantly change down and up.
           - When + is checked, Cloud Recovery TLOD becomes relative to TLOD Base Min instead of absolute.
       - GPU Load (All TLOD Automation Methods)
-        - Requires the [GPU-Z](https://www.techpowerup.com/download/techpowerup-gpu-z/) companion app to be installed and running for this method to work. If GPU-Z is not running, the user will be alerted to start it on the status line in Live Values.
-        - Decreases when the GPU load, as measured by the GPU-Z companion app, is higher than the user-defined Decrease GPU Load percentage. (50% - 100% allowable)
+        - Requires GPU load, read natively on NVIDIA and AMD cards or from the [GPU-Z](https://www.techpowerup.com/download/techpowerup-gpu-z/) companion app on other cards. If no GPU load is available, the user will be alerted to start GPU-Z on the status line in Live Values.
+        - Decreases when the GPU load is higher than the user-defined Decrease GPU Load percentage. (50% - 100% allowable)
         - Cloud Recovery GPU load (5% - 90% and at least 10% less than Decrease GPU Load allowable)
           - Recovers when the GPU load is lower than the user-defined Recover GPU Load percentage.
           - Ideally set to at least 15% lower than the Decrease GPU Load percentage to provide a GPU load buffer to minimise the chance that cloud quality will constantly change down and up.
@@ -1046,7 +1093,7 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
     - Auto Increase Clouds
       - Auto increase cloud quality option with TLOD Base Extra enabled.
       - Increases cloud quality by one level if not already at ultra and sufficient TLOD or FPS performance margin exists at the conclusion of the seek process.
-        - Enhanced activation/deactivation based on GPU load is available when the companion app GPU-Z is running.
+        - Enhanced activation/deactivation based on GPU load is available when GPU load can be read (natively or from GPU-Z).
       - Removed when performance conditions have degraded sufficiently since activation.
 
 </details>
