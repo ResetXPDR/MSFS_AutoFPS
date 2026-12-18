@@ -1,4 +1,4 @@
-# MSFS_AutoFPS v0.5.7.0
+# MSFS_AutoFPS v0.5.8.0
 
 ## Notice
 My future development efforts on this app are mainly limited to maintenance, resilience improvements and streamlining of existing functionality only. I do add new functionality at times, mainly from my existing wishlist. I occasionally accept user requests for new functionality, however these will only be accepted if I judge it to be a great idea and it is technically achievable, useful to the majority of users, consistent with AutoFPS's existing design philosophy, with negligible, or preferably no, UI impact, and if I have the available time to do it.
@@ -42,7 +42,8 @@ Now fully compatible with MSFS 2020 and 2024 in a single application, AutoFPS im
 - Advanced FPS smoothing (FPS+) to filter out brief rendering spikes and dips.
 - Native GPU load and VRAM monitoring, so GPU-Z is no longer needed on NVIDIA and AMD cards.
 - MSFS's own frame, CPU thread and GPU times shown in the Live Values rows, with the headroom left in each frame.
-- Cap FPS (MSFS 2024), an override of MSFS's Max Frame Rate with separate 2D and VR caps, and Auto+, which uses MSFS's headroom to hold or trim TLOD with a Fixed Target FPS.
+- Cap FPS (MSFS 2024), an override of MSFS's Max Frame Rate with separate 2D and VR caps, and Auto+, which uses MSFS's headroom to decide when TLOD can be raised with a Fixed Target FPS. TLOD is held for a few seconds after a view change, and cut faster when FPS stays below a Fixed target.
+- Cockpit only settings (glass cockpit refresh rate, windshield effects and seatbelt visibility) are lowered in the external views and put back in the cockpit (MSFS 2024).
 - A single page main window, with a Tuning box (Expert) that has minus and plus steppers for its number settings and for Target FPS.
 - In-Game Toolbar Widget with Overview, Flight and Tuning tabs (the same steppers), real-time telemetry, camera-based auto-hiding and cockpit controls, plus a small diagnostic web page (`http://localhost:54321`).
 - Dynamic graphics mode architecture supporting native rendering, VR, native Frame Generation, and external mods (MSM, VectorXR, OFXR, Lossless Scaling) with dual-layer VR conflict protection.
@@ -137,6 +138,9 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
 - **Night Optimisation:** Automatically uses `TLOD÷2` at night (capped at 200) to shed distant scenery workload in the dark. By default, night starts at about the end of civil twilight.
 - **MSFS 2020 Specifics:** Decreases cloud quality if performance cannot be recovered at Base Min TLOD or if GPU load exceeds 98% (when GPU load can be read).
 - **MSFS 2024 Specifics:** Engages automated settings reduction under marginal conditions and supports VRAM+ overflow mitigation.
+- **Cap FPS and Auto+ (MSFS 2024):** With the Fixed Target FPS option, Cap FPS, Sync Cap and Auto+ (at a 25% target headroom) are turned on automatically. Nothing is saved, so your own settings return if you change the option or turn on Expert.
+- **Cockpit Only Settings (MSFS 2024):** Lowered in the external views and put back in the cockpit (see [Simulator-Specific Features](#simulator-specific-features)).
+- **View Change Hold:** TLOD is held for 4 seconds after a view change or a pan (see [TLOD Automation Methods](#tlod-automation-methods)).
 - **Spike Protection:** On, temporarily reducing TLOD while periodic frame time spikes are detected (see [Periodic Spike Protection](#periodic-spike-protection--rtss)).
 
 *Note: Do not manually change graphics settings in the MSFS menu while in an active flight with AutoFPS running, as the app will overwrite them or restore original values when the session ends.*
@@ -169,9 +173,9 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
 - **Main Controls (Flight box):**
   - **Use Expert Options (Expert):** Unchecked (default) uses the built-in guardrails. Checked reveals the additional settings. If you do not understand these settings and their impact on MSFS performance and graphics quality, it is strongly recommended that you leave this unchecked.
   - **Flight Type:** VFR or IFR in any mode, plus six additional user profiles in Expert mode, and **Monitor only** in any mode, which stops AutoFPS changing any sim settings (see [Monitor Only](#monitor-only)).
-  - **Target FPS:** The most important setting in the app (range 10–500, fractional values of 0.5 supported). Set it to the FPS you want after any frame generation has been applied. The `–` and `+` buttons either side of the box step it by 1, then by 5 and 10 if held.
+  - **Target FPS:** The most important setting in the app (range 10–500, fractional values of 0.5 supported). Set it to the FPS you want after any frame generation has been applied. Click in the box to show the shared `–` and `+` bar at the bottom of the Flight box, which steps it by 1, then by 5 and 10 if held. The Up and Down arrow keys also step it, and clicking anywhere else hides the bar.
   - **Target FPS option (Manual, Auto, Fixed):** How the Target FPS is applied (see [Graphics Modes & Frame Generation](#graphics-modes--frame-generation)). The choice is saved separately for each graphics mode in each profile.
-  - **Cap FPS, Sync Cap and Auto+ (MSFS 2024):** Cap FPS at the end of the Target FPS line overrides MSFS's Max Frame Rate with a 2D or VR cap, Sync Cap makes the cap follow a Fixed Target FPS, and Auto+ uses MSFS's headroom to manage TLOD (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
+  - **Cap FPS, Sync Cap and Tgt Hdrm (MSFS 2024):** Cap FPS at the end of the Target FPS line overrides MSFS's Max Frame Rate with a 2D or VR cap, Sync Cap makes the cap follow a Fixed Target FPS, and Tgt Hdrm (Expert) sets the headroom that Auto+ aims for, with Off turning Auto+ off. The cap and Tgt Hdrm boxes use the same shared `–` and `+` bar as Target FPS (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
   - **On Top:** Lets the app overlay your MSFS session, with MSFS keeping the focus. Useful for adjusting settings and watching the result as the flight progresses, and for single monitor users with frame generation, who then see the true FG FPS the app is reading.
   - **Dark Mode:** Toggles between the default Light theme and a native Dark theme.
   - **Log+ and Warnings (Expert):** Log+ turns on the diagnostic logging (see [Log+](#log-diagnostic-mode--performance-logging)). **Warnings** turns off the orange Target FPS advice and cap warning on the status line. It needs two clicks to turn off, the first shows "Confirm?".
@@ -197,7 +201,7 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
 - **Green:** the value meets or exceeds the target.
 - **Red:** the value is at its minimum or below target.
 - **Orange with arrows (TLOD or OLOD):** the value is auto-adjusting.
-- **Orange (FPS and TLOD):** adjustment is limited because FG is inactive and TLOD increases are disabled.
+- **Orange (FPS and TLOD):** adjustment is limited because FG is inactive and TLOD increases are disabled. With Dynamic FG and RTSS or MSFS's FPS view as the FPS source, TLOD does not change at all while MSFS is not the active window.
 - **Black:** none of the above.
 - Other symbols: 🔒 value locked, ▲ increasing, ▼ decreasing, ⊤ upper limit reached (also shown beside TLOD while VRAM+ is limiting it, with an explanatory tooltip), ⊥ lower limit reached.
 - The Live Values header shows an **MSFS icon** when default MSFS values are being displayed (not in a flight session), and an **AutoFPS icon** when the values are being actively controlled by AutoFPS in a flight. Both icons show when hybrid dynamic settings is active.
@@ -206,9 +210,10 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
 
 **Live Values rows**
 - Shown in a flight only. Expert users choose them with the GPU, Frame, Load and Spike chips in the Live Values header, remembered separately for 2D and VR. Non-Expert users get the GPU row (GPU and VRAM only), and Monitor only shows all four.
-- **GPU:** GPU load, VRAM and GPU power (Pwr). With VRAM+ on, the VRAM figure is the one VRAM+ acts on, labelled **VRAM+** for the card total or **VBgt+** for MSFS's own VRAM budget, and coloured green while watching, orange while holding and red while reducing.
+- Before a flight session starts, Live Values is a single line of TLOD, OLOD and Clouds as read from MSFS. It is not shown until MSFS is detected and its settings are read, and the app and widget stay in that layout until the first valid FPS reading of a session.
+- **GPU:** GPU load, VRAM and GPU power (Pwr). With VRAM+ on, the VRAM figure is the one VRAM+ acts on, labelled **VRAM+** for the card total or **VBgt+** for MSFS's own VRAM budget, and coloured green while watching, orange while holding and red while reducing. While Auto+ can act, the GPU load is coloured green below 95%, orange from 95% and red at 99% and above.
 - **Frame:** MSFS's frame time (FT) and its Main, Rdr (render), Mnp (manipulators) and UI thread times and GfxQ (Graphics Queue) time in ms, the same figures as MSFS's Dev Mode FPS overlay.
-- **Load:** **Limit** names whatever is taking the most of the frame, like MSFS's "Limited by": a CPU thread, GfxQ or GPU (the card's total load). **Hdrm** is the headroom left in the frame. It shows `n/a (ext cap)` while FPS sits on an FPS cap set outside MSFS (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
+- **Load:** **Limit** names whatever is taking the most of the frame, like MSFS's "Limited by": a CPU thread or GfxQ, in ms. **Hdrm** is the headroom left in the frame, from MSFS's own thread and GfxQ times only (the card's GPU load does not set it). It shows `n/a (ext cap)` while FPS sits on an FPS cap set outside MSFS (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)). Whenever AutoFPS sets MSFS's frame limit, Limit and Hdrm are red at or below the Auto+ headroom gate, orange up to the target headroom and green above. The **Auto+** cell shows what Auto+ is doing: GATE, RED, HLD or REL, Up, Down or Hold while headroom drives TLOD, FPS while the FPS logic drives, Settle while paused or settling, and GPU while a card GPU load of 99% or more blocks TLOD increases.
 - **Spike:** the spike detection and protection status and its source, plus the TLOD cap and recovery time while spike protection holds TLOD.
 
 **FPS display**
@@ -227,7 +232,9 @@ In Non-Expert mode, AutoFPS manages LOD and visual settings using conservative, 
 - A 🔒 next to the TLOD range means the delayed base TLOD reduction (`DelayLG`) is active and waiting for the landing gear.
 - A **lightning symbol** next to the FPS reading means periodic frame time spikes have been detected, and next to the TLOD range means spike protection is currently reducing TLOD.
 - When VRAM+ is reducing settings, the **Reduce** label changes to **VRAM+** in red, and the status line appends **HLD** (hold) or **RED** (reduction).
-- **A+ GATE**, **A+ RED**, **A+ HLD** or **A+ REL** after the TLOD range show what Auto+ is doing (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
+- **CamHold** and the seconds left after the TLOD range, with the TLOD value in orange, show TLOD is being held after a view change or pan (see [TLOD Automation Methods](#tlod-automation-methods)).
+- **AutoFPS reverted N MSFS setting(s) changed by user** (orange, for 10 seconds) means AutoFPS put back managed MSFS settings you changed in the MSFS menu during a flight. The log has their names.
+- **OFXR 3X\*** (and OFXR Auto 1X\*): the \* means the multiplier is from OFXR's config file, as Tigermaster OFXR is not exporting status.json (see [Detailed Reference](#detailed-reference)).
 - The status line shows app state only. GPU load, power and VRAM are in the Live Values GPU row.
 - A **D** prefix on the TLOD and OLOD labels means MSFS dynamic settings is active and controls the LOD reductions.
 
@@ -243,7 +250,7 @@ The companion In-Game Toolbar Widget allows in-cockpit monitoring and adjustment
 - Web browser: Navigate to `http://localhost:54321/` in a browser on the PC running AutoFPS while it is running. This is a small diagnostic page that shows the link between AutoFPS and the in-game widget is available. It has no controls, so change settings in the AutoFPS window or the in-game widget. The web server only accepts requests addressed to localhost / 127.0.0.1.
 
 ### Key Widget Features
-- **Three Tabs:** **Overview** shows Connection Status, Live Values (with the same rows and chips as the app) and a one line status. **Flight** has Mode, Target, the Target FPS stepper, the Cap button and stepper, Sync Cap and Auto+ (MSFS 2024), Flight Type, Reset, Expert, Dark, Log+, Warnings and Auto-Hide. **Tuning** (Expert only) has the same TLOD, OLOD, Reduce and VRAM+ sub-tabs and stepper bar as the desktop app, so it always matches the app. Tap a number box, then step it. Warnings caused by a widget change show on the Tuning step bar and Overview status line.
+- **Three Tabs:** **Overview** shows Connection Status, Live Values (with the same rows and chips as the app) and a one line status. **Flight** is laid out like the app's Flight section: Mode, Target, FPS and Cap FPS on the first line, then the cap, Sync Cap and Tgt Hdrm (MSFS 2024), then Expert, Reset and Flight Type, and a shared `–` and `+` bar under them. Tap Target, the cap or Tgt Hdrm to select it and show the bar, and tap it again to hide it. The tab also shows the active Flight Type and target, for example `Flight: Thread Test | Fixed 80`. The Settings box has Dark, Log+, Warnings and Auto-Hide. **Tuning** (Expert only) has the same TLOD, OLOD, Reduce and VRAM+ sub-tabs and stepper bar as the desktop app, so it always matches the app. Tap a number box, then step it. Warnings caused by a widget change show on the Tuning step bar and Overview status line.
 - **Interactive Target FPS Controls:** Adjust Target FPS directly in the cockpit using responsive `–` and `+` stepper buttons (with accelerating hold), toggle modes (Manual, Auto, Fixed), and switch target graphics profiles.
 - **Camera-Based Auto-Hide:** Automatically conceals the in-game toolbar panel when leaving cockpit view to keep external views and screenshots uncluttered:
   - **Off:** Widget remains visible in all camera views.
@@ -251,7 +258,7 @@ The companion In-Game Toolbar Widget allows in-cockpit monitoring and adjustment
   - **All Ext:** Automatically hides across all external views (chase, drone, showcase, and exterior fixed cameras) with sub-150 ms SimVar response.
 - **Click-to-Toggle FPS Source:** Click the FPS source badge on the panel to toggle capture between MSFS and RTSS (read-only during active OFXR or VectorXR sessions).
 - **Show/Hide Hotkey:** The previous on-screen hotkey button has been replaced by the Auto-Hide dropdown. Any previously configured hotkeys continue to work in the background. To set, change, or clear a manual toggle hotkey, edit the `WidgetHotkey` key in `MSFS2020_AutoFPS.config` or `MSFS2024_AutoFPS.config` located in `%appdata%\MSFS_AutoFPS` (set to `"None"` to disable).
-- **Title & Dragging:** The widget has its own top row in place of a title bar, showing the AutoFPS and widget versions (for example `AutoFPS 0.5.7.0 / Widget 1.8.0`). Move the widget by dragging from any empty area. Text and elements dynamically scale when resized horizontally to prevent clipping in VR.
+- **Title & Dragging:** The widget has its own top row in place of a title bar, showing the AutoFPS version (for example `AutoFPS 0.5.8.0`). Move the widget by dragging from any empty area. Text and elements dynamically scale when resized horizontally to prevent clipping in VR.
 - **Monitor Only Layout:** When the Flight Type is **Monitor only**, the widget hides Target FPS, Expert, Reset and the Tuning tab, and shows Log+ locked on and dimmed. Target FPS, mode, Target, Expert and Log+ changes made from the widget are ignored while in Monitor only.
 - **Web Page:** `http://localhost:54321/` is a small diagnostic page (MSFS, SimConnect, Session, FPS, TLOD, OLOD, Cap FPS, the Live Values rows and Status) with no controls.
 - **Flight Type List:** The list is rebuilt each time it is opened with the selected item scrolled into view, scrolls with the mouse wheel and has a wide scrollbar that can also be clicked or dragged.
@@ -296,7 +303,9 @@ AutoFPS incorporates a dynamic graphics mode architecture. Standard native modes
 - Core modes (NFR, VR, FG, FSR, Man FG) are always present. External mods (OFXR, VXR, LSFG, MSM) only appear when detected, and AutoFPS falls back to NFR if they close.
 - The app starts in the last-used mode and switches to the detected mode when a flight loads. **Man FG** is a forced mode: it stays selected across restarts until you choose Auto to return to detection.
 - Each graphics mode and flight type has its own Target FPS and its own Manual, Auto or Fixed option. You can edit an inactive mode's target and option in the dropdowns, which is handy for VR because you can set it in 2D before putting the headset on.
-- Dynamic or adaptive FG set outside MSFS should be configured under **Man FG** (DynFG). With MSFS as the FPS source, Target FPS is the NFR (1×) value. With RTSS as the FPS source, Target FPS is a post-FG value, the active multiplier is shown in the status line, and TLOD automation is disabled because pre-FG frametimes cannot be derived reliably.
+- Dynamic or adaptive FG set outside MSFS should be configured under **Man FG** (DynFG). With MSFS as the FPS source, Target FPS is the NFR (1×) value. With RTSS as the FPS source, Target FPS is a post-FG value, the active multiplier is shown in the status line, and TLOD does not change while MSFS is not the active window, as an appropriate pre-FG target cannot be reliably worked out then.
+- Dynamic FG set in MSFS is detected automatically. With RTSS as the FPS source, Target FPS is a post-FG value. With MSFS as the FPS source, AutoFPS reads the FPS shown in MSFS's own FPS view (after frame generation) once it has checked it against MSFS's FPS, so Target FPS is the FPS you see, and the live multiplier shows in the status line for information only. Until that check passes, or if the reading is not found, MSFS's native FPS is used and Target FPS is the NFR (1×) value. The Target FPS tooltip says which applies. TLOD does not change while MSFS is not the active window.
+- With Dynamic FG, AutoFPS works to the FPS after frame generation and Dynamic FG chooses its own multiplier. If the native FPS ends up lower than you want, limit the maximum multiplier Dynamic FG may use in its own settings.
 - **nVidia FG** only works while MSFS has the focus (driver behaviour), so use the app's **On Top** option to keep MSFS focused.
 - **Lossless Scaling** needs v2.13.2 or later, is detected whenever LS is running, and uses a profile named `MSFS2020` or `MSFS2024`, falling back to the first profile. Press Reset after changing LS settings mid-flight, and use only one FG type at a time.
 - See the Detailed Reference at the end for the full behaviour of each mode.
@@ -310,6 +319,7 @@ Enable **Expert** (Use Expert Options) to reveal deep customisation controls acr
 ### TLOD Automation Methods
 - **FPS Sensitivity (Default & Recommended):** Adjusts TLOD in smaller, more frequent increments proportional to the variance between current and target FPS. Lower sensitivity values (e.g. 2–3) produce smaller steps, ideal for resolving visual stutters. Step size equals double the sensitivity value.
 - **Auto TLOD:** Disregards FPS targets and automates TLOD strictly according to aircraft altitude (AGL), interpolating between Base Min and Top Max.
+- **View Change Hold (all methods except Auto TLOD):** TLOD does not change for 4 seconds after the camera state changes, the camera view type or index changes (such as the hat switch quick views) or you pan the view 45 degrees or more in a second, in the cockpit or external views. The hold is extended while panning continues, and VR head movement does not start it. VRAM+ and the cloud quality protections are not held. The status line shows `CamHold` and the seconds left, and TLOD turns orange.
 - **Retired methods:** FPS Tolerance and FPS Cap were retired in 0.5.5.1. Profiles using them are converted automatically, with a message: FPS Tolerance profiles become FPS Sensitivity, and FPS Cap profiles become FPS Sensitivity with Fixed Target FPS for every graphics mode. Use FPS Sensitivity with Fixed Target FPS for locked framerates.
 
 ### TLOD Altitude & Range Settings
@@ -368,6 +378,7 @@ Enabled via the `+` checkbox beside the Sim Version label. Directs thread affini
 - **MSFS 2024 Auto Settings Reduction:** Progressively steps down non-LOD settings (shadows, trees, displacement maps, ray tracing) during sustained performance deficits when TLOD is already at its minimum, restoring them once headroom recovers.
 - **MSFS 2024 Auto Increase Clouds:** Boosts cloud quality by one level if TLOD Base Extra is active and substantial performance margin remains.
 - **MSFS 2024 Hybrid Dynamic Settings:** Allows AutoFPS to manage baseline LOD ranges while letting MSFS's internal dynamic settings engine handle micro-adjustments using native internal metrics.
+- **MSFS 2024 Cockpit Only Settings:** Glass cockpit refresh rate, windshield effects and seatbelt visibility (2D only) only show in the cockpit, so they are lowered in the external views and put back in the cockpit, at the end of the flight and when the app is closed. This works for Expert and Non-Expert users, in 2D and VR. Your own values are read from `UserCfg.opt` and never raised, and nothing is changed in Monitor only or in the pause menu and loading screens. If you change one in the MSFS menu during a flight, it is put back to the value AutoFPS expects for the current view.
 
 ---
 
@@ -412,19 +423,20 @@ See *VRAM+ in full* in the Detailed Reference for every behaviour.
 
 ### Cap FPS & Auto+ (MSFS 2024)
 **Cap FPS** overrides MSFS's Max Frame Rate live, like AutoFPS's TLOD override, so MSFS's own setting is never changed:
-- Tick **Cap FPS** at the end of the Target FPS line. The line below shows the **2D Cap** or **VR Cap** (for the mode MSFS is in) with `–` and `+` buttons. The 2D Cap or VR Cap button turns that cap Off or back on.
+- Tick **Cap FPS** at the end of the Target FPS line (Non-Expert users with a Fixed Target FPS get it automatically). The line below shows the **2D Cap** or **VR Cap** (for the mode MSFS is in) with the shared `–` and `+` bar when you click in its box. The 2D Cap or VR Cap button turns that cap Off or back on.
 - Caps are set in FPS after frame generation, like Target FPS, and applied to MSFS as native frames at the current multiplier (for example a cap of 80 with 2X frame generation is 40 native frames). The box tooltip shows the native frames. Caps from 10 to 144 native frames are allowed (11 with FSR).
 - The first time it is ticked, both caps start from MSFS's own Max Frame Rate, so nothing changes until you change a cap. MSFS's own value is put back at the end of each flight, when Cap FPS is unticked and in Monitor only. A change made in the MSFS menu during a flight becomes MSFS's own value.
-- The caps can only be changed in a flight once the frame generation multiplier is known; before that the line reads "Caps depend on graphics mode: set in flight".
-- **Sync Cap** (with the Fixed Target FPS option) makes the cap follow your Target FPS, rounded up to the next value MSFS allows. Set separately for 2D and VR in each profile.
+- Caps, Sync Cap and Tgt Hdrm can also be set before a flight, for the graphics mode chosen in the Target FPS graphics mode list, as for Target FPS. The value shown may round slightly differently once the flight starts and the real frame generation multiplier is known.
+- **Sync Cap** (with the Fixed Target FPS option) makes the cap follow your Target FPS, rounded up to the next value MSFS allows. Set separately for 2D and VR in each profile. While it is ticked the cap box and its bar still work: a change to the cap sets the Target FPS (the cap in native frames times the multiplier), and the cap then follows it. Without Sync Cap, a Fixed Target FPS also stops the cap going below the target, as a lower cap would only hold FPS under it. The cap stops at the target's value, and your own cap is kept for when the target comes down.
 - **External caps:** when the frame rate is held by something outside MSFS (RTSS, a driver cap, VSync or headset reprojection such as Virtual Desktop SSW), MSFS counts the waiting as CPU thread time, so a thread looks maxed out when there is headroom to spare. AutoFPS detects such a cap and shows the headroom as `n/a (ext cap)` while FPS sits on it. For true load figures, and for Auto+, cap FPS with Cap FPS at the same value instead.
 
-**Auto+** (shown after Sync Cap with the Fixed Target FPS option, set separately for 2D and VR in each profile) acts while Cap FPS is on for the mode MSFS is in and MSFS's headroom is known:
-- **Headroom gate (A+ GATE):** no TLOD increase while the headroom averaged over 3 seconds is at or below 5%, or below 2.5% for 2 seconds in a row.
-- **Headroom reduction (A+ RED):** when headroom stays below 2.5% for 2 seconds, TLOD is trimmed ahead of an FPS dip, more the lower the headroom, never below TLOD Min.
-- **Thread spike hold (A+ HLD):** when a CPU thread jumps to 1.5 times its recent level and 60% of the frame time for 2 seconds in a row, TLOD changes are held for 10 seconds while headroom remains. A large FPS drop releases the reduction hold (A+ REL).
-- **Small dip hold:** a TLOD cut for a small FPS dip (up to 5% below the target, for up to 2 seconds) is held while there is 10% or more headroom, so TLOD does not slide down while FPS sits on a capped target.
-- `AutoPlusHeadroomMin` (default `5`) in `MSFS2024_AutoFPS.config` sets the headroom gate, and the reduction trigger at half of it.
+**Auto+** is on automatically with the Fixed Target FPS option while Cap FPS is on for the mode MSFS is in and MSFS's headroom is known (MSFS 2024). MSFS's headroom decides when TLOD is raised, and the FPS logic still makes the cuts when FPS really drops:
+- **Tgt Hdrm (Expert):** the target headroom, shown after Sync Cap: Off, or 10 to 30% in steps of 1, set separately for 2D and VR in each profile. The default is 25%. Off turns Auto+ off. Non-Expert users always use 25%.
+- **Raising TLOD:** TLOD is raised only while the headroom averaged over 3 seconds is above the target headroom and FPS is at the target. Between the headroom gate and the target, TLOD is held. The gate is 40% of the target headroom (10% at the default), and at or below it there is no TLOD increase.
+- **Headroom reduction (RED):** when headroom stays below half the gate for 2 seconds in a row (5% at the default), TLOD is trimmed ahead of an FPS dip, more the lower the headroom, never below TLOD Min.
+- **Thread spike hold (HLD):** when a CPU thread jumps to 1.5 times its recent level and 60% of the frame time for 2 seconds in a row, TLOD changes are held for 10 seconds while headroom remains. A large FPS drop releases the reduction hold (REL).
+- **Dip holds:** the first second of an FPS dip does not cut TLOD while the averaged headroom is above the gate. A TLOD cut for a small FPS dip (up to 5% below the target, for up to 2 seconds) is held while there is 10% or more headroom, so TLOD does not slide down while FPS sits on a capped target.
+- **GPU load:** TLOD is not raised while the card's GPU load is 99% or more.
 
 ### Periodic Spike Protection & RTSS
 Spike protection detects cyclic frame time stutter often encountered over dense photogrammetry and temporarily reduces TLOD while it lasts.
@@ -450,7 +462,7 @@ Choose **Monitor only** at the end of the Flight Type list (Expert or Non-Expert
 ### Log+ Diagnostic Mode & Performance Logging
 Enable **Log+** in Expert mode to access advanced diagnostics:
 - **Detailed FPS Logging:** Click the live FPS readout during flight to record raw and averaged FPS to the log file every second for a defined duration (indicated by alternating purple text). Default duration is 30 seconds, changeable via `logFPSDetailsCountMax` in `MSFS_AutoFPS.config`.
-- **Camera State Logging:** Logs simulator camera transitions to help diagnose view-change stutters.
+- **Camera State Logging:** Logs simulator camera transitions, the camera yaw, pitch and view type each second the view moved, and the reason for each view change hold, to help diagnose view-change stutters.
 - **System Metrics Logging:** Logs MSFS's frame, CPU thread and GPU times with the load and headroom every second, plus GPU load, power and VRAM.
 - **Log Files:** Log+ always logs one file per flight session. `LogPerSession` (default `false`) in `MSFS_AutoFPS.config` does the same without Log+. `MaxLogsPerDay` (default `20`) limits the logs kept for any one day, and logs of the last 3 days are kept.
 - **Config File Parameters (`MSFS_AutoFPS.config`):**
@@ -579,7 +591,7 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
   - VR-friendly: users can adjust target FPS in 2D before adorning and activating VR headset (pre-flight Live Values automatically reflect VR defaults when VR, OFXR, or VXR is selected).
   - Dynamic/adaptive FG of any type set external to MSFS should be configured under Man FG, otherwise it should auto-detect.
     - When using **MSFS as the FPS source**, Target FPS is set using the NFR (1×) value, and FPS displays as NFR because DynFG’s dynamic behaviour prevents reliable detection of its actual FG multiplier at any specific point in time.
-    - When using **RTSS as the FPS source**, Target FPS is set as a post-FG target value. AutoFPS calculates and displays the active dynamic FG multiplier in real time on the status line. TLOD automation is disabled in this specific configuration because pre-FG base frametimes cannot be reliably derived.
+    - When using **RTSS as the FPS source**, Target FPS is set as a post-FG target value. AutoFPS calculates and displays the active dynamic FG multiplier in real time on the status line. TLOD does not change while MSFS is not the active window in this specific configuration, because an appropriate pre-FG target cannot be reliably worked out then.
 - **NFR (Native Frame Rate)**
   - Default non-VR, non-FG graphics mode (formerly “PC”).
   - Automatically selected when MSFS graphics settings do not enable FG.
@@ -595,6 +607,7 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
   - Automatically reverts to standard VR mode if the bridge is disarmed.
   - Sub-50 ms controller loop synchronisation with live compositor telemetry.
   - Automatically derives effective multipliers in Auto mode (e.g. OFXR Auto 2X).
+  - Reads the multiplier from OFXR's status.json when it is fresh. For Tigermaster OFXR, turn on Export status.json on OFXR's Logging page, with the FlightSimulator2024.exe profile selected. Without it AutoFPS uses the multiplier in OFXR's config file and the status line shows `OFXR 3X*`, the * meaning it is from the config file.
   - Recovers from pacing desyncs using an FPS settle event rather than locking LOD adjustments indefinitely.
   - Pausing via hotkey (`OFXR ⏸`) reverts to native sim FPS and freezes LOD adjustments for steady visual comparisons.
   - Fixed FPS mismatch warnings are disabled in this mode.
@@ -608,6 +621,9 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
   - Activated via MSFS graphics settings or FG mod.
   - MFG is auto-detected if DLSS FG 3X or greater is set within MSFS settings.
   - Dynamic FG is detected when set within MSFS settings.
+    - With RTSS as the FPS source, Target FPS is the FPS after frame generation. With MSFS as the FPS source, AutoFPS reads the FPS shown in MSFS's FPS view (after frame generation), checked against MSFS's FPS during the first seconds of a flight and saved once it has matched a known multiplier for your MSFS version, so Target FPS is the FPS you see. If it is not found or does not match, MSFS's native FPS is used and Target FPS is the NFR (1×) value.
+    - The live multiplier shows on the status line as a whole number (for example `DynFG 2X`), for information only. TLOD does not change while MSFS is not the active window.
+    - Dynamic FG chooses its own multiplier. If the native FPS ends up lower than you want, limit the maximum multiplier it may use in its own settings.
   - Autodetected by AutoFPS but only active when MSFS is the focused window.
   - FG becomes inactive when MSFS loses focus (driver-level behaviour).
   - Use app’s “On Top” option to ensure MSFS maintains focus.
@@ -842,6 +858,8 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
         - Recovers at twice the normal increase rate when below the last stable TLOD peak, improving responsiveness within previously safe ranges while avoiding overshoot above them.
         - Uses fixed timing guards (5 s since last decrease, 10 s since last increase) to minimise oscillation.
         - Halves maximum TLOD reduction in non‑cockpit camera states to account for larger transient FPS drops typical of these views.
+        - Doubles TLOD reductions (and their per-second limit) when raw FPS has stayed more than the FPS tolerance below the target for 5 seconds, so FPS gets back to the target sooner. This does not apply while FPS is climbing back by itself or during a view change hold.
+        - With Cap FPS on (MSFS 2024), Auto+ lets MSFS's headroom decide when TLOD is raised (see [Cap FPS & Auto+](#cap-fps--auto-msfs-2024)).
         - Profiles that previously used FPS Cap are converted automatically to FPS Sensitivity with Fixed Target FPS for every graphics mode, with a message. The old one-off conversion prompt has been removed.
       - Saving the option per graphics mode
         - The Manual, Auto or Fixed option is saved for each graphics mode in each profile. Existing settings are migrated from the profile's previous Auto and Fixed settings, which are kept in step so older versions still work if you roll back.
@@ -1111,6 +1129,7 @@ My thanks also to dankocrnkovic on GitHub for the idea of verifying downloaded i
     - Clicking the FPS display while logging is active will cancel the current logging event.
   - Camera state logging:
     - Logs all MSFS camera state changes to help diagnose issues related to camera state changes.
+    - Logs the gameplay camera yaw and pitch and the camera view type and index each second the view moved, and the reason for each view change hold.
   - Performance monitoring and logging:
     - Shown as an extra line on the app status line during flight sessions.
       - Total CPU – overall system CPU usage across all logical processors.
